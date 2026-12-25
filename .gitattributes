@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+gunner_exe binary
+*.png binary
+*.zip binary
+*.asm linguist-language=Assembly
+*.inc linguist-language=Assembly

@@ -1,0 +1,61 @@
+ANTI-AIRCRAFT GUNNER   /   Version @VERSION@
+============================================================
+
+Defend four gun positions against waves of aircraft and falling
+bombs. Keep at least one gun working to stay in the fight.
+
+START THE GAME
+
+  1. Extract the archive with QL UnZip on the QL system.
+     The ZIP includes the executable type and data space.
+     A PC extractor may lose this information.
+
+  2. Start SMSQ/E with the Pointer Environment and a mouse.
+     Select a 16-bit high-colour display in mode 32 or 33.
+
+       800 x 600      1024 x 768      1024 x 512
+       512 x 384       512 x 256
+
+     Allow about 2.9 MB free for the job and its two screen
+     buffers, plus space for the system and window manager.
+     Use a dedicated session. The game draws directly to video
+     memory. A standard 128 KB QL cannot run it.
+
+  3. If you extracted the game to WIN1, type
+
+       EW win1_gunner_exe
+
+     Substitute the drive you used. If the file is reported as
+     non-executable, re-extract it with QL UnZip. It should be
+     file type 1 with 4096 bytes of data space.
+
+PLAY
+
+  Select a difficulty and click START GAME. Start on Easy if
+  you are learning to judge shell flight time.
+
+  Mouse         Aim ahead of the target
+  Left button   Fire a shell at the point you clicked
+  Right button  Select the next working gun
+  P             Pause or resume
+  M             Toggle sound
+  Escape        Save any qualifying score and exit
+
+  Read guide_txt for tactics and scoring. The built-in sound
+  effects use the SMSQ/E Sampled Sound System. Silence on a
+  system without sampled sound is normal. Music is optional.
+
+SCORES
+
+  When launched directly, mode 32 uses DOS1 for scores and
+  mode 33 uses WIN2. Provide a writable drive with rename and
+  delete support. Keep gunnerboards and gunnerbackup together.
+  The game can import an older gunnerscores file.
+
+  A failed save stays pending while you play. The game retries
+  every five seconds. If you exit while the drive is unavailable,
+  pending changes can be lost. To start over, close the game
+  and move all three score files to another folder.
+
+  Tested in QPC2 and Q-emuLator. Physical QL derivatives have
+  not been tested.

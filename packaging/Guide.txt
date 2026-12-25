@@ -1,0 +1,68 @@
+ANTI-AIRCRAFT GUNNER   /   Aircraft recognition and gunnery
+============================================================
+
+YOUR FIRST WAVE
+
+Gun 02 starts in gold. Aim a little ahead of a low biplane and
+click once. The shell bursts where you clicked. You can move
+the sight immediately. If the burst falls behind the aircraft,
+lead the next shot farther.
+
+Each gun takes one second to reload. When its bar is green,
+it can fire again. Right-click to switch guns while a shell
+is in flight. A nearer gun gives you a shorter flight time.
+
+Falling bombs carry some of the aircraft's speed. Aim below
+the bomb and slightly ahead of it. A burst within 46 playfield
+pixels destroys the bomb. This radius also lets you hit more
+than one target with a single shell.
+
+RECOGNITION
+
+  Biplane      Low, slow, with gold wings and fixed wheels.
+  Monoplane    Mid-altitude propeller aircraft.
+  Jet          Fast and usually high. Watch for low passes.
+  Stealth jet  Visible from one second before bomb release
+               until one second afterwards. Watch the bomb.
+  Heavy bomber Four engines, five bombs. The first hit takes
+               off one armour bar. Finish it with a second
+               shell to prevent further drops.
+  Dive bomber  Yellow-orange nose. Heads for a gun, releases
+               low and pulls up. Intercept the bomb quickly.
+
+Aircraft sometimes attack in a V. Each aircraft has its own
+bomb release point. Shooting the leader leaves the others
+free to continue their attack.
+
+SURVIVAL
+
+Watch the lower strip. A wave can still be dangerous after
+the final aircraft goes down. Intercept the last falling bombs
+to protect your guns and earn the survival bonus.
+
+The first repair at each gun takes 20 seconds. Every completed
+repair adds five seconds to that gun's next repair. Repairs
+continue through the three-second wave break. Lose all four
+guns at once and the round ends.
+
+SCORING
+
+  Biplane                                      100
+  Monoplane                                    200
+  Dive bomber                                  300
+  Jet, including low and stealth jets           400
+  Heavy bomber, first hit / second hit       100 / 500
+  Falling bomb                                 250
+  Down an aircraft before its first drop      +100
+  Destroy two or more targets in one burst    +500
+  Each working gun at the end of a wave       +500
+
+The second consecutive hit earns 50 extra points. Each further
+hit increases that bonus by 50, up to 250. A miss resets it.
+Accuracy counts successful shells. The HITS counter counts
+downed aircraft.
+
+Each difficulty keeps five distinct high scores. To end a
+round early, press P and choose End Round. Type your initials
+or release the mouse and click the letters. Use Delete to
+correct a mistake. Press Enter or click Save Score to finish.

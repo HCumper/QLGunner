@@ -1,0 +1,73 @@
+ANTI-AIRCRAFT GUNNER   /   Version @VERSION@
+============================================================
+
+Defend four gun emplacements against waves of aircraft. Fire
+ahead of the target, switch guns while reloading and intercept
+falling bombs before they reach the ground.
+
+QUICK START
+
+1. Extract the entire ZIP to a writable folder. Keep gunner_exe
+   beside the two Play shortcuts. It is a QL program, so start
+   it through an emulator.
+
+2. Use Python 3.10 or newer, with the python command on PATH.
+   Choose one emulator below. You supply the emulator, its
+   operating system files and any required licence.
+
+   QPC2
+   Set qpc in gunner.ini to the folder containing QPC2.exe
+   and smsqe.bin. Double-click Play.cmd.
+
+   Q-emuLator
+   Set qem in gunner.ini to the installation folder containing
+   QemuLator.exe and the QL ROMs folder with QL_ROM_JS and
+   TK2_rom. Set smsq_qem to your SMSQ/E loader file. Use a
+   configuration that supports Q60 graphics and 8 MB of RAM.
+   Double-click Play-QemuLator.cmd.
+
+   Use plain paths without quotes in gunner.ini. Relative
+   paths start at the folder containing that file.
+
+3. Choose Easy, Normal or Hard and click Start Game.
+   Open Guide.html in a browser for tactics and scoring.
+
+   Move mouse    Aim                 P    Pause or resume
+   Left click    Fire                M    Toggle sound
+   Right click   Change gun          Esc  End game and exit
+
+   Escape closes the QPC2 session. In Q-emuLator it returns to
+   BASIC. Close Q-emuLator before launching another session.
+
+SCORES AND UPGRADES
+
+Both launchers share the saves folder. To upgrade, extract to
+a fresh directory and copy your saves folder across with the
+game closed. Keep gunnerboards and gunnerbackup together. An
+older gunnerscores file imports into Normal difficulty.
+
+If saving fails, check write access and wait for the automatic
+retry. Quitting with the drive unavailable can lose unsaved
+changes. To reset, close the game and move all three score files
+elsewhere. No scores are supplied with this release.
+
+OPTIONAL MUSIC
+
+The game has built-in sound effects. For title music, supply
+your own recording as title.wav, title.mp3, title.flac or
+title.ogg beside Play.cmd and make ffmpeg available on PATH.
+The game starts without music if conversion is unavailable.
+Keep Q-emuLator in the foreground for sound.
+
+MANUAL LAUNCH
+
+Python is only required for the Windows shortcuts. You can
+instead map the extracted folder to DOS1 in QPC2 or WIN1 in
+Q-emuLator. Start SMSQ/E with the Pointer Environment and a
+mouse. Use a dedicated session with the following settings.
+
+   QPC2          800 x 600, mode 32      EW dos1_gunner_exe
+   Q-emuLator   1024 x 768, mode 33      EW win1_gunner_exe
+
+Direct launches save to DOS1 in mode 32 and WIN2 in mode 33.
+Map a writable drive for your scores.
