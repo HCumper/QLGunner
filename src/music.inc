@@ -14,6 +14,12 @@ musicopen
         BSR     pending
         TST.L   D0
         BMI.S   nomusic
+        LEA     adpname(PC),A0
+        BSR     openpcm
+        BNE.S   trypcm
+        BSR     initadp
+        BRA.S   musicrun
+trypcm  CLR.W   adpmode-state(A5)
         LEA     tunename(PC),A0
         BSR     openpcm
         BNE.S   nomusic
@@ -29,19 +35,7 @@ musicfill
         CMP.L   mulimit-state(A5),D0
         BHI.S   musicend
 musicread
-        BSR.S   readpcm
-        BEQ.S   musicout
-        CMP.L   #-10,D0                 ERR.EF, rewind once at EOF
-        BNE.S   badmusic
-        TST.W   D1                      A partial block is a damaged stream
-        BNE.S   badmusic
-        MOVEQ   #$42,D0                 IOF.POSA
-        MOVEQ   #0,D1
-        MOVEQ   #1,D3                   Allow at most one tick for a seek
-        TRAP    #3
-        TST.L   D0
-        BNE.S   badmusic
-        BSR.S   readpcm
+        BSR.S   nextmusic
         BNE.S   badmusic
 musicout
         BSR     enqueue
@@ -57,23 +51,51 @@ badmusic
 nomusic MOVE.L  #-1,tunech-state(A5)    Avoid repeated opens every frame
         RTS
 
-readpcm MOVE.L  tunech-state(A5),A0
-        LEA     fxbuf-state(A5),A1
+nextmusic
+        TST.W   adpmode-state(A5)
+        BNE     decodeadp
+* A short read is damage. Only a clean EOF permits a single rewind.
+readchunk
+        BSR.S   getchunk
+        BEQ.S   chunkend
+        CMP.L   #-10,D0
+        BNE.S   chunkerr
+        TST.W   D1
+        BNE.S   chunkerr
+        MOVEQ   #$42,D0                 IOF.POSA
         MOVEQ   #0,D1
+        MOVEQ   #1,D3
+        TRAP    #3
+        TST.L   D0
+        BEQ.S   getchunk
+chunkerr
+        MOVEQ   #-1,D0
+chunkend RTS
+
+getchunk
+        MOVE.L  tunech-state(A5),A0
+        LEA     fxbuf-state(A5),A1
         MOVE.W  #800,D2
+        TST.W   adpmode-state(A5)
+        BEQ.S   chunkio
+        LEA     adpbuf-state(A5),A1
+        MOVE.W  #1024,D2
+chunkio MOVE.W  D2,-(SP)
+        MOVEQ   #0,D1
         MOVEQ   #1,D3                   Abandon slow reads, keep input responsive
         MOVEQ   #3,D0                   IOB.FMUL
         TRAP    #3
+        MOVE.W  (SP)+,D2
         TST.L   D0
-        BNE.S   musicend
-        CMP.W   #800,D1
+        BNE.S   chunkend
+        CMP.W   D2,D1
         RTS
 
 stoptune
         MOVE.L  tunech-state(A5),D0
-        BEQ.S   musicend
+        BEQ.S   chunkend
         CMP.L   #-1,D0
-        BEQ.S   musicend
+        BEQ.S   chunkend
         MOVE.L  D0,A0
         CLR.L   tunech-state(A5)
         BSR     closefile
@@ -99,3 +121,5 @@ pcmio   MOVEQ   #1,D0                   IOA.OPEN, shared read
 
 tunename DC.W   13
         DC.B    'dos1_titlepcm',0
+adpname DC.W    13
+        DC.B    'dos1_titleadp',0

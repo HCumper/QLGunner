@@ -32,6 +32,35 @@ class MusicTests(unittest.TestCase):
         self.assertFalse(self.prepare())
         self.assertIn(b"game_bin,#4;'skip'", build.guest_script(["main"], False, True, False))
 
+    def test_native_blocks_take_priority_without_conversion(self):
+        compact = self.root / "titleadp"
+        compact.write_bytes(b"\x8a\xfe\x58\x00" + bytes(1020) + bytes(1024))
+        drive = self.root / "drive"
+        drive.mkdir()
+        self.target = drive / "titlepcm"
+        with patch("build.subprocess.run") as ffmpeg:
+            self.assertTrue(self.prepare())
+            ffmpeg.assert_not_called()
+        self.assertEqual((drive / "titleadp").read_bytes(), compact.read_bytes())
+        self.assertFalse(self.target.exists())
+        compact.unlink()
+        with patch("build.subprocess.run", side_effect=lambda args, **kw: Path(args[-1]).write_bytes(bytes(800))):
+            self.assertTrue(self.prepare())
+        self.assertFalse((drive / "titleadp").exists())
+        self.assertEqual(self.target.stat().st_size, 800)
+
+    def test_malformed_adpcm_never_reaches_launcher(self):
+        drive = self.root / "drive"
+        drive.mkdir()
+        self.target = drive / "titlepcm"
+        for data in (b"", bytes(1023), bytes(1025), b"\0\0\x59\0"+bytes(1020),
+                     bytes(1024)+b"\0\0\0\x01"+bytes(1020)):
+            with self.subTest(length=len(data)), patch("build.subprocess.run") as ffmpeg:
+                (self.root / "titleadp").write_bytes(data)
+                self.assertFalse(self.prepare())
+                ffmpeg.assert_not_called()
+                self.assertFalse(list(drive.iterdir()))
+
     def test_failed_conversion_never_publishes_a_partial_stream(self):
         for error in (FileNotFoundError(), PermissionError(), subprocess.TimeoutExpired("ffmpeg", 5),
                       subprocess.CalledProcessError(1, "ffmpeg")):

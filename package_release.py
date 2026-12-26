@@ -9,7 +9,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / "packaging"
 DEST = ROOT / "release"
-VERSION = "1.0"
+VERSION = "1.1"
 PREFIX = f"Anti-Aircraft-Gunner-{VERSION}"
 
 

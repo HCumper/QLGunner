@@ -53,8 +53,11 @@ elsewhere. No scores are supplied with this release.
 
 OPTIONAL MUSIC
 
-The game has built-in sound effects. For title music, supply
-your own recording as title.wav, title.mp3, title.flac or
+The game has built-in sound effects. For native music playback,
+place titleadp beside Play.cmd. Use raw 1024-byte IMA WAV data
+blocks, 10 kHz mono, without the WAV header. No FFmpeg needed.
+
+If titleadp is absent, supply title.wav, title.mp3, title.flac or
 title.ogg beside Play.cmd and make ffmpeg available on PATH.
 The game starts without music if conversion is unavailable.
 Keep Q-emuLator in the foreground for sound.

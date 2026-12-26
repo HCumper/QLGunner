@@ -105,3 +105,41 @@ dumpblk MOVE.W  #32000,D2
 dumplast
         MOVE.W  D5,D2
         BRA     write
+
+* Private 'adpt' probe. Run the animated title for one complete 30 s
+* loop plus its restart. Capture each block accepted by SSSS, paced
+* by its real queue. In capture mode titleaudio submits one at a time.
+adpprobe
+        MOVE.W  #1,page-state(A5)
+        BSR     title
+        BSR     clockon
+adpdraw BSR     elapsed
+        MOVE.W  steps-state(A5),D0
+        ADD.W   D0,ticks(A5)
+        CMP.W   #2100,ticks(A5)         Stop if the sound device stalls
+        BHI.S   adpfail
+        BSR     title
+        MOVE.W  muloops-state(A5),D6
+adpfeed MOVE.W  D6,-(SP)
+        BSR     pending
+        CMP.L   mulimit-state(A5),D0
+        BHI.S   adpwait
+        BSR     titleaudio
+        MOVE.W  (SP)+,D6
+        TST.W   adpmode-state(A5)
+        BEQ.S   adpfail
+        CMP.W   #400,fxsent-state(A5)
+        BNE.S   adpfail
+        LEA     fxbuf-state(A5),A1
+        MOVE.W  #800,D2
+        BSR     write
+        SUBQ.W  #1,adpframes-state(A5)
+        BEQ.S   adpdone
+        DBRA    D6,adpfeed
+        BRA.S   adpdraw
+adpwait ADDQ.L  #2,SP
+        BRA.S   adpdraw
+adpdone BSR     stoptune
+        BRA     finish
+adpfail BSR     stoptune
+        BRA     badsize

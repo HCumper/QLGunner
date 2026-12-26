@@ -47,7 +47,23 @@ def discard_music(path):
 def prepare_music(folder, target):
     """Publish only a complete stream. False tells the job to ignore even a stale target."""
     stage = target.with_name(target.name + ".part")
+    compact = target.with_name("titleadp")
     try:
+        source = folder / "titleadp"
+        if source.is_file():
+            # Copy compressed blocks unchanged. The QL decodes them during play.
+            stage.unlink(missing_ok=True)
+            with source.open("rb") as src, stage.open("xb") as dst:
+                while block := src.read(1024):
+                    if len(block) != 1024 or block[2] > 88 or block[3]:
+                        raise ValueError("Invalid IMA ADPCM block")
+                    dst.write(block)
+                if not dst.tell():
+                    raise ValueError("Empty ADPCM stream")
+            stage.replace(compact)
+            return True
+        # The QL checks titleadp first. Never let an old copy shadow new PCM.
+        compact.unlink(missing_ok=True)
         for suffix in ("wav", "mp3", "flac", "ogg"):
             source = folder / f"title.{suffix}"
             if not source.is_file():
@@ -103,7 +119,7 @@ def install_tools(path):
             (WORK / name.lower()).write_bytes(header + archive.read(name))
 
 
-def guest_script(modules, test, run, music=True, prebuilt=False):
+def guest_script(modules, test, run, music=True, prebuilt=False, adpcm=False):
     lines = [
         "DATA_USE 'dos1_'", "PROG_USE 'dos1_'", "OPEN_NEW #3,dos1_log",
         "WHEN ERRor", "  PRINT #3;'SMSQ/E error at line ';ERLIN",
@@ -121,9 +137,9 @@ def guest_script(modules, test, run, music=True, prebuilt=False):
         execute("QLINK", "qlink,#3;'-with game -list -nowinds -qerror'")
     if test:
         lines.append("OPEN_NEW #4,dos1_result")
-        execute("Job", "game_bin,#4;'test'")
+        execute("Job", "game_bin,#4;'adpt'" if adpcm else "game_bin,#4;'test'")
         lines.append("CLOSE #4")
-        if modules == ["main"]:
+        if modules == ["main"] and not adpcm:
             for w, h in QPC_SIZES:
                 if (w, h) != QPC_SIZES[0]:
                     lines.append(f"DISP_COLOUR 3,{w},{h}")
@@ -148,11 +164,20 @@ def risk_table(*entries):
     return b"AAG2" + bytes(40) + rows.ljust(80, b"\0")
 
 
-def test_files(drive, saves):
+def test_files(drive, saves, adpcm=False):
+    (drive / "titleadp").unlink(missing_ok=True)
+    if adpcm:
+        target = drive / "titlepcm"
+        target.unlink(missing_ok=True)
+        if not (ROOT / "titleadp").is_file() or not prepare_music(ROOT, target):
+            raise RuntimeError("Supply a valid titleadp beside build.py for --test-adpcm")
+        return
     # Two nearly silent blocks identifiable by their first stereo pair.
     (drive / "titlepcm").write_bytes(b"\x80" * 800 + b"\x81" + b"\x80" * 799)
     (drive / "shortpcm").write_bytes(b"\x80" * 799)
     (drive / "emptypcm").write_bytes(b"")
+    (drive / "badindex").write_bytes(bytes((0,0,89,0)) + bytes(1020))
+    (drive / "badpad").write_bytes(bytes((0,0,0,1)) + bytes(1020))
     (saves / "testscores").write_bytes(struct.pack(">4s5I", b"AAG1", 987650, 8900, 1500, 1100, 950))
     (saves / "riskboards").write_bytes(b"AAG2broken")
     (saves / "riskbackup").write_bytes(risk_table((4000, b"OLD")))
@@ -161,7 +186,7 @@ def test_files(drive, saves):
         (saves / name).unlink(missing_ok=True)
 
 
-def prepare(src, archive, test, run, prebuilt=False):
+def prepare(src, archive, test, run, prebuilt=False, adpcm=False):
     music = False
     if prebuilt:
         modules = ["main"]
@@ -194,11 +219,11 @@ def prepare(src, archive, test, run, prebuilt=False):
         music = prepare_music(ROOT, TITLE_PCM)
     (WORK / "boot.win").write_bytes(boot_disk(
         "100 OPEN_NEW #4,dos1_stage\n110 PRINT #4;'boot'\n120 CLOSE #4\n130 LRUN dos1_build_bas\n"))
-    (WORK / "build_bas").write_bytes(guest_script(modules, test, run, music, prebuilt))
+    (WORK / "build_bas").write_bytes(guest_script(modules, test, run, music, prebuilt, adpcm))
     saves = WORK / "test-scores" if test else SAVES
     saves.mkdir(parents=True, exist_ok=True)
     if test and modules == ["main"]:
-        test_files(WORK, saves)
+        test_files(WORK, saves, adpcm)
         for _, h in QPC_SIZES:
             (WORK / f"view{h}").unlink(missing_ok=True)
     (WORK / "build.ini").write_text(f"""[General]
@@ -563,9 +588,9 @@ def check_gunner(path, *, q60=False, saves=None):
             if pcm[::2] != expected or pcm[1::2] != expected or len(set(expected)) < 20:
                 raise RuntimeError(f"Incorrect sound effect {clip}")
         print("Verified SSSS submission and gun, burst, impact and hit samples.")
-        if struct.unpack(">ii", frames.read(8)) != (-1, -1):
-            raise RuntimeError("Empty or truncated title stream did not stay disabled")
-        print("Verified fallback after truncated and empty music streams.")
+        if struct.unpack(">5i", frames.read(20)) != (-1,)*5:
+            raise RuntimeError("Broken PCM or ADPCM title stream did not stay disabled")
+        print("Verified fallback for empty/short streams and invalid ADPCM block headers.")
         # Title, help and pause use the same frame dispatcher as gameplay.
         # Rows include page, skill, mute, pointer, hover, cap, ticks, aim,
         # buttons, gun, hits, shots, pace, carry, reload, jet, shell and audio.
@@ -592,6 +617,15 @@ def check_gunner(path, *, q60=False, saves=None):
                         raise RuntimeError("Missing difficulty selection")
                     if pixel(110+2*(t-1)-32,118) != rgb(0xffed93):
                         raise RuntimeError("Title flypast failed")
+                    # The white muzzle caps move independently above fixed pivots.
+                    # These title captures are three ticks apart, near gun 1's turn.
+                    tips = ((130,460),(312,448),(488,448),(670,460)) if i == 0 else (
+                            (130,460),(314,448),(490,448),(672,458))
+                    for base, (x, y) in zip((100,300,500,700), tips):
+                        cap = [(u,v) for u in range(base-40,base+41,2)
+                               for v in range(444,468,2) if pixel(u,v) == rgb(0xfff0cc)]
+                        if cap != [(x+dx,y) for dx in range(-4,5,2)] or pixel(base,490) != rgb(0x98b9c9):
+                            raise RuntimeError(f"Title gun at {base} misplaced on tick {t}")
                 elif pixel(100 if i == 5 else 160,68 if i == 5 else 144) != rgb(0x65f0df):
                     raise RuntimeError("Missing instructions or pause panel")
         for i,page in [(0,1),(5,3),(7,1),(9,0),(13,2),(14,4),(16,2),(20,0),
@@ -608,7 +642,7 @@ def check_gunner(path, *, q60=False, saves=None):
         if (menu[10][13],menu[12][16:19],menu[20][16:19],menu[21][13]) != (
                 0,(49,106,2),(48,107,3),1):
             raise RuntimeError("Click leaked through a menu or resume failed")
-        print("Verified title animation, audio loop, difficulty, help, mute, pause, resume and return to title.")
+        print("Verified title gun sweep, flypast, audio loop, difficulty, help, mute, pause, resume and return to title.")
         t = struct.unpack(">10H",frames.read(20))[0]
         image = frames.read(960000)
         for x,y,value in [(156,216,2450),(398,216,987650),(640,216,3500),(640,256,2450)]:
@@ -854,7 +888,36 @@ def read_job(path):
     return job
 
 
-def validate(modules, test, keep_frames, prebuilt=False):
+def check_adpcm(path):
+    """Compare SSSS submissions with independently decoded IMA WAV samples."""
+    raw = (path.parent / "titleadp").read_bytes()
+    if raw != (ROOT / "titleadp").read_bytes():
+        raise RuntimeError("ADPCM block data changed during staging")
+    # Wrap the raw blocks only for the reference decoder on the test host.
+    fmt = struct.pack("<HHIIHHHH", 17, 1, 10000, 5017, 1024, 4, 2, 2041)
+    wav = b"WAVEfmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(raw)) + raw
+    reference = subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0", "-f", "s16le", "pipe:1"],
+        input=b"RIFF" + struct.pack("<I", len(wav)) + wav, capture_output=True, timeout=15)
+    if reference.returncode or len(reference.stdout) != len(raw)//1024 * 2041 * 2:
+        raise RuntimeError("FFmpeg failed to decode the reference ADPCM stream")
+    from itertools import cycle, islice
+    expected = bytearray()
+    last = 0
+    for sample, in islice(cycle(struct.iter_unpack("<h", reference.stdout)), 1550*200):
+        mid = 128 + ((last + sample) >> 9)
+        level = 128 + (sample >> 8)
+        expected.extend((mid, mid, level, level))
+        last = sample
+    actual = path.read_bytes()
+    if actual != expected:
+        pos = next((i for i, (a,b) in enumerate(zip(actual, expected)) if a != b), min(len(actual),len(expected)))
+        raise RuntimeError(f"ADPCM output mismatch at byte {pos}, received {len(actual)} bytes")
+    print(f"Verified 31 seconds of native ADPCM playback, {len(raw)//1024} blocks, "
+          f"{len(actual):,} SSSS bytes match FFmpeg with 2x interpolation.")
+
+
+def validate(modules, test, keep_frames, prebuilt=False, adpcm=False):
     log = (WORK / "log").read_text(encoding="latin1")
     print(log, end="")
     if DISPLAY not in log:
@@ -885,7 +948,9 @@ def validate(modules, test, keep_frames, prebuilt=False):
         if "Job exit 0" not in log:
             raise RuntimeError("Linked job failed the execution test")
         result = WORK / "result"
-        if modules == ["main", "report"] and result.read_bytes() == b"QMAC + QLINK OK\n":
+        if adpcm:
+            check_adpcm(result)
+        elif modules == ["main", "report"] and result.read_bytes() == b"QMAC + QLINK OK\n":
             print("Original toolchain test passed.")
         else:
             if modules == ["main"]:
@@ -893,8 +958,8 @@ def validate(modules, test, keep_frames, prebuilt=False):
                 check_views(WORK, QPC_SIZES, False, keep_frames)
             else:
                 check_motion(result)
-            if not keep_frames:
-                result.unlink()
+        if not keep_frames:
+            result.unlink()
     if prebuilt:
         if OUTPUT.read_bytes() != job:
             raise RuntimeError("The QPC2 copy differs from the supplied executable")
@@ -909,7 +974,7 @@ def validate(modules, test, keep_frames, prebuilt=False):
     return output
 
 
-def run_qemulator(job, *, test=False, keep_frames=False):
+def run_qemulator(job, *, test=False, keep_frames=False, adpcm=False):
     # QDOS starts BOOT, then the SMSQ/E loader restarts it under SBASIC.
     folder = WORK / ("qem-test" if test else "qem")
     drive = folder / "win1"
@@ -937,14 +1002,15 @@ def run_qemulator(job, *, test=False, keep_frames=False):
     config.write_text("".join(f"{k}={v}\n" for k,v in settings.items()), encoding="ascii")
     try:
         if test:
-            test_files(drive, saves)
+            test_files(drive, saves, adpcm)
             for name in ("result", "done", *(f"view{h}" for _, h in QEM_SIZES)):
                 (drive / name).unlink(missing_ok=True)
-            launch = """125 OPEN_NEW #4,win1_result
-130 EW win1_gunner,#4;'test'
+            action = "adpt" if adpcm else "test"
+            launch = f"""125 OPEN_NEW #4,win1_result
+130 EW win1_gunner,#4;'{action}'
 131 rc=Q_ERR
 132 CLOSE #4"""
-            for i, (w, h) in enumerate(QEM_SIZES):
+            for i, (w, h) in enumerate(() if adpcm else QEM_SIZES):
                 n = 150 + i*10
                 launch += f"""
 {n} IF rc<>0 THEN GO TO 200
@@ -968,14 +1034,15 @@ def run_qemulator(job, *, test=False, keep_frames=False):
 """.encode("ascii"))
         cmd = [QEM / "QemuLator.exe", config]
         if test:
-            check_qemulator(cmd, folder, drive, saves, keep_frames)
+            check_qemulator(cmd, folder, drive, saves, keep_frames, adpcm)
         else:
             run_checked("Q-emuLator", cmd, cwd=folder)
     finally:
         discard_music(drive / "titlepcm")
+        discard_music(drive / "titleadp")
 
 
-def check_qemulator(cmd, folder, drive, saves, keep_frames):
+def check_qemulator(cmd, folder, drive, saves, keep_frames, adpcm=False):
     binary = (drive / "gunner").read_bytes()
     if binary != (WORK / "game_bin").read_bytes() or binary != OUTPUT.read_bytes():
         raise RuntimeError("The two test jobs differ from the release executable")
@@ -1006,8 +1073,11 @@ def check_qemulator(cmd, folder, drive, saves, keep_frames):
                 proc.terminate()
     if done.read_bytes().strip() != b"0":
         raise RuntimeError(f"Q-emuLator job returned {done.read_bytes()!r}")
-    check_gunner(result, q60=True, saves=saves)
-    check_views(drive, QEM_SIZES, True, keep_frames)
+    if adpcm:
+        check_adpcm(result)
+    else:
+        check_gunner(result, q60=True, saves=saves)
+        check_views(drive, QEM_SIZES, True, keep_frames)
     if not keep_frames:
         result.unlink()
 
@@ -1060,6 +1130,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--test", action="store_true", help="run the QPC2 gameplay and display checks")
     mode.add_argument("--test-both", action="store_true", help="test one build in QPC2 and Q-emuLator")
+    mode.add_argument("--test-adpcm", action="store_true", help="test local titleadp in both emulators for 31 seconds each")
     mode.add_argument("--run", action="store_true", help="play Anti-Aircraft Gunner in QPC2")
     mode.add_argument("--qemulator", action="store_true", help="build and play in Q-emuLator")
     parser.add_argument("--keep-frames", action="store_true", help="retain native display captures after tests")
@@ -1074,6 +1145,8 @@ def main():
     ):
         parser.add_argument("--" + option, type=Path, help=description)
     args = parser.parse_args()
+    if args.test_adpcm:
+        args.test_both = True
     configure_paths(parser, args)
     if (args.qemulator or args.test_both or args.prebuilt) and args.src.resolve() != ROOT / "src":
         parser.error("Q-emuLator and prebuilt launch require the Anti-Aircraft Gunner source setting")
@@ -1088,13 +1161,14 @@ def main():
                 read_job(OUTPUT)
                 job = OUTPUT
             else:
-                modules = prepare(args.src, ARCHIVE, test, args.run, args.prebuilt)
+                modules = prepare(args.src, ARCHIVE, test, args.run, args.prebuilt, args.test_adpcm)
                 run_qpc(QPC, args.run)
-                job = validate(modules, test, args.keep_frames, args.prebuilt)
+                job = validate(modules, test, args.keep_frames, args.prebuilt, args.test_adpcm)
             if args.qemulator or args.test_both:
-                run_qemulator(job, test=args.test_both, keep_frames=args.keep_frames)
+                run_qemulator(job, test=args.test_both, keep_frames=args.keep_frames, adpcm=args.test_adpcm)
         finally:
             discard_music(TITLE_PCM)
+            discard_music(WORK / "titleadp")
 
 
 if __name__ == "__main__":

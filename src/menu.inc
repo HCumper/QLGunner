@@ -237,18 +237,24 @@ title   MOVEQ   #25,D0
         MOVE.W  #im_monol,D0
         BSR     spin
         BSR     sprite
+* One sweep every 256 ticks. Each gun follows its left neighbour by
+* 32 ticks. The lookup holds offsets into the resting barrel poses.
+        MOVE.L  A4,A3
+        ADD.L   im_gunsweep(A4),A3
+        MOVE.W  ticks(A5),D4
+        SUB.W   #48,D4                  Rightmost gun is drawn first
         MOVEQ   #nguns-1,D7
 titlegun
         MOVE.W  D7,D3
         ADD.W   D3,D3
         MOVE.W  gunx(A5,D3.W),D1
         MOVE.W  #guny,D2
-        MOVE.W  #im_tube0_11,D0
-        CMP.W   #2,D7
-        BLT.S   titletube
-        MOVE.W  #im_tube0_5,D0
-titletube
+        AND.W   #255,D4
+        MOVEQ   #0,D0
+        MOVE.B  0(A3,D4.W),D0
+        ADD.W   #im_scan0,D0
         BSR     sprite
+        ADD.W   #32,D4
         ADD.W   D3,D3
         MOVE.W  #im_gun00,D0
         ADD.W   D3,D0

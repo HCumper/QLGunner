@@ -488,6 +488,16 @@ def reticle():
     return b
 
 
+def tube_poses():
+    # Combat uses the original aim and recoil indices in draw.inc.
+    for frame, length in enumerate((20, 14, 16, 18)):
+        for j in range(17):
+            yield f"tube{frame}_{j}", frame, length, j-8, abs(j-8)-8
+    # A one-pixel step at the muzzle keeps the slow title sweep smooth.
+    for x in range(-16, 17):
+        yield f"scan{x+16}", 0, 20, x, -math.sqrt(400-x*x)
+
+
 def sprites():
     for kind in ("jet", "mono", "bi"):
         for phase in range(4):
@@ -555,32 +565,30 @@ def sprites():
             lit = "60e5be" if remaining == 0 else gold
             b.rect(1+3*segment, 1, 2, 2, lit if segment < 10-remaining else steel)
         yield f"meter{remaining}", b, 16, 2
-    for frame,length in enumerate((20,14,16,18)):
-        for j in range(17):
-            b=Bitmap(75,52)
-            dx,dy = j-8,abs(j-8)-8
-            m = math.hypot(dx,dy)
-            dx,dy = dx/m,dy/m
-            def along(distance,side=0):
-                return round(37+distance*dx-side*dy),round(37+distance*dy+side*dx)
-            x,y = along(length)
-            b.line(35,35,x-2,y-2,navy,5)
-            b.line(36,36,x-1,y-1,steel,3)
-            b.line(36,36,x-1,y-1,blue)
-            b.rect(x-3,y-3,7,6,navy)
-            b.rect(x-2,y-2,5,3,"738e9b")
-            b.rect(x-2,y-2,5,1,white)
-            if frame == 1:
-                for reach,side in ((18,-4),(21,0),(17,6),(13,-8),(10,7)):
-                    b.line(*along(length+3),*along(length+reach,side),"ff6327",2)
-                for offset,r,c in ((7,6,"ff842b"),(7,5,"ffd260"),(6,3,"fffbe6")):
-                    b.disk(*along(length+offset),r,c)
-                b.line(*along(length+4),*along(length+15),"fffbe6",2)
-            if frame == 2:
-                for reach,side in ((9,-3),(13,1),(8,5)):
-                    b.rect(*along(length+reach,side),2,1,"ffae43")
-                b.disk(*along(length+4),2,"ffe993")
-            yield f"tube{frame}_{j}", b,37,37
+    for name,frame,length,dx,dy in tube_poses():
+        b=Bitmap(75,52)
+        m = math.hypot(dx,dy)
+        dx,dy = dx/m,dy/m
+        def along(distance,side=0):
+            return round(37+distance*dx-side*dy),round(37+distance*dy+side*dx)
+        x,y = along(length)
+        b.line(35,35,x-2,y-2,navy,5)
+        b.line(36,36,x-1,y-1,steel,3)
+        b.line(36,36,x-1,y-1,blue)
+        b.rect(x-3,y-3,7,6,navy)
+        b.rect(x-2,y-2,5,3,"738e9b")
+        b.rect(x-2,y-2,5,1,white)
+        if frame == 1:
+            for reach,side in ((18,-4),(21,0),(17,6),(13,-8),(10,7)):
+                b.line(*along(length+3),*along(length+reach,side),"ff6327",2)
+            for offset,r,c in ((7,6,"ff842b"),(7,5,"ffd260"),(6,3,"fffbe6")):
+                b.disk(*along(length+offset),r,c)
+            b.line(*along(length+4),*along(length+15),"fffbe6",2)
+        if frame == 2:
+            for reach,side in ((9,-3),(13,1),(8,5)):
+                b.rect(*along(length+reach,side),2,1,"ffae43")
+            b.disk(*along(length+4),2,"ffe993")
+        yield name, b,37,37
     for i in range(10):
         b=Bitmap(10,14)
         b.text(0,0,str(i),white,2)
@@ -936,6 +944,28 @@ def effect(index):
     return result
 
 
+def ima_table():
+    """One 128-byte row per IMA step. Each nibble selects a delta and next row."""
+    steps = (
+        7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,
+        60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,
+        337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,
+        1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,
+        4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,
+        15289,16818,18500,20350,22385,24623,27086,29794,32767)
+    changes = (-1, -1, -1, -1, 2, 4, 6, 8)
+    for index, step in enumerate(steps):
+        for code in range(16):
+            magnitude = code & 7
+            # IMA WAV truncates each shifted term before addition.
+            delta = step >> 3
+            for bit in range(3):
+                if magnitude & (1 << bit):
+                    delta += step >> (2-bit)
+            following = max(0, min(88, index + changes[magnitude]))
+            yield struct.pack(">ihxx", -delta if code & 8 else delta, following*128)
+
+
 def export(dest):
     # Sample a smooth descent and pull-up once, outside the frame loop.
     # Two directions and four propeller phases per pitch.
@@ -992,11 +1022,17 @@ def export(dest):
     offsets.append(len(body))
     for i in range(256):
         body += struct.pack(">h",round(170+310*math.sin(i*math.pi/128)))
+    definitions.append(f"im_gunsweep EQU {len(offsets)*4}")
+    offsets.append(len(body))
+    body += bytes(4*(16+round(16*math.sin(i*math.pi/128))) for i in range(256))
     for i,name in enumerate(("report","burst","hit","ground")):
         definitions.append(f"snd_{name} EQU {len(offsets)*4}")
         offsets.append(len(body))
         body += effect(i)
     body += bytes(400)  # silent block after the last voice
+    definitions.append(f"im_ima EQU {len(offsets)*4}")
+    offsets.append(len(body))
+    body += b"".join(ima_table())
     definitions.append(f"im_boxes EQU {len(offsets)*4}")
     offsets.append(len(body))
     body += boxes

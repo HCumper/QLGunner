@@ -1,2 +1,2 @@
-2ae9f2bdf31931a6638b118d436ddda46f8ae191a903e23f5a6d0d35e304cbcb  Anti-Aircraft-Gunner-1.0-QL.zip
-38cbee647a3217593f13a6b1ac9ba9bf2d02e4fcb886410c9de900432ee388a5  Anti-Aircraft-Gunner-1.0-Windows.zip
+bbc2ec2995068326ae791803812eb1286068fdfebb82ef38e71c5efe02209773  Anti-Aircraft-Gunner-1.1-QL.zip
+2137947aed4040549be1d72d1be00d598f51eb2fcff48f5eadc952700a203b10  Anti-Aircraft-Gunner-1.1-Windows.zip

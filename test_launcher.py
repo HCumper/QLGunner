@@ -76,6 +76,37 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("already running or building", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_both_play_modes_use_native_blocks_and_clean_up(self):
+        # The compact track takes priority over the full recording.
+        data = bytes((1, 2, 3, 0)) + bytes(1020)
+        (self.root / "titleadp").write_bytes(data)
+        (self.root / "title.wav").touch()
+        (self.root / "loader").write_bytes(b"test loader")
+        (self.root / "emu").mkdir()
+        (self.root / "emu" / "QemuLator.exe").touch()
+        self.enter_patch(patch.object(build, "ROOT", self.root))
+        self.enter_patch(patch.object(build, "validate"))
+        ffmpeg = self.enter_patch(patch("build.subprocess.run"))
+
+        def check(drive, script, command):
+            self.assertIn(command, (drive / script).read_text())
+            self.assertEqual((drive / "titleadp").read_bytes(), data)
+            self.assertFalse((drive / "titlepcm").exists())
+
+        qem_drive = self.work / "qem" / "win1"
+        with patch.object(build, "run_qpc", side_effect=lambda *a: check(
+                self.work, "build_bas", "game_bin,#4;'live'")) as qpc:
+            self.launch("--prebuilt", "--run")
+            qpc.assert_called_once()
+        with patch.object(build, "run_checked", side_effect=lambda *a, **kw: check(
+                qem_drive, "boot", "130 EW win1_gunner\n")) as qem:
+            self.launch("--prebuilt", "--qemulator")
+            qem.assert_called_once()
+        ffmpeg.assert_not_called()
+        for drive in (self.work, qem_drive):
+            self.assertFalse((drive / "titleadp").exists())
+        self.assertEqual((self.root / "titleadp").read_bytes(), data)
+
     def test_failed_art_and_emulator_have_clear_errors(self):
         for label in ("Generating artwork", "Q-emuLator"):
             with self.subTest(label=label), self.assertRaisesRegex(RuntimeError, label + " failed with exit code 7"):

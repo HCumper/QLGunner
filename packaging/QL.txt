@@ -45,6 +45,12 @@ PLAY
   effects use the SMSQ/E Sampled Sound System. Silence on a
   system without sampled sound is normal. Music is optional.
 
+  For native title music, transfer your own titleadp file as
+  dos1_titleadp in mode 32 or win1_titleadp in mode 33. Use
+  10 kHz mono IMA ADPCM WAV data in 1024-byte blocks, without
+  the WAV header. The game also accepts titlepcm on the same
+  drive if titleadp is absent (20 kHz unsigned 8-bit stereo).
+
 SCORES
 
   When launched directly, mode 32 uses DOS1 for scores and

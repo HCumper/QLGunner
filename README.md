@@ -4,13 +4,15 @@ Defend four gun emplacements against waves of aircraft in this mouse-controlled 
 
 <img src="packaging/day.png" width="49%" alt="Daylight attack above the four guns"> <img src="packaging/night.png" width="49%" alt="Searchlights during a night attack">
 
-## Play version 1.0
+## Play version 1.1
 
-- **[Windows ZIP](https://github.com/HCumper/QLGunner/raw/main/release/Anti-Aircraft-Gunner-1.0-Windows.zip)** includes both emulator launchers and the illustrated guide. Extract the folder and follow [Windows setup](packaging/Windows.txt). Supply your own emulator and system files.
-- **[Native QL ZIP](https://github.com/HCumper/QLGunner/raw/main/release/Anti-Aircraft-Gunner-1.0-QL.zip)** includes the same game and text guides. Use QL UnZip to preserve the executable attributes. See [native setup](packaging/QL.txt).
+The four gun barrels now sweep across the sky on the title screen. The game also plays [optional ADPCM music](#optional-title-music) directly on the 68000. Both packages include the sound effects. Supply your own recording for title music.
+
+- **[Windows ZIP](https://github.com/HCumper/QLGunner/raw/main/release/Anti-Aircraft-Gunner-1.1-Windows.zip)** includes both emulator launchers and the illustrated guide. Extract the folder and follow [Windows setup](packaging/Windows.txt). Supply your own emulator and system files.
+- **[Native QL ZIP](https://github.com/HCumper/QLGunner/raw/main/release/Anti-Aircraft-Gunner-1.1-QL.zip)** includes the same game and text guides. Use QL UnZip to preserve the executable attributes. See [native setup](packaging/QL.txt).
 - [SHA-256 checksums](release/SHA256SUMS.txt) cover both downloads. The game has been tested in QPC2 and Q-emuLator. Physical hardware remains untested.
 
-If you cloned this repository, copy [packaging/portable.ini](packaging/portable.ini) to `gunner.ini` in the project root and set the paths for your installation. The optional title recording is not included.
+If you cloned this repository, copy [packaging/portable.ini](packaging/portable.ini) to `gunner.ini` in the project root and set the paths for your installation.
 
 ## Controls and gameplay
 
@@ -22,7 +24,7 @@ For **QPC2**, double-click `Play.cmd` to open the game at 800 × 600 in 16-bit h
 
 For **Q-emuLator**, double-click `Play-QemuLator.cmd`. The launcher starts Q-emuLator directly using the local SMSQ/E loader and the Q60 display. The 800 × 600 playfield is centred in a 1024 × 768 mode 33 screen. Escape returns to BASIC. Close the emulator to finish the session. Both launchers use the same title recording and high scores.
 
-On the animated title screen, click **Easy**, **Normal** or **Hard**, then **Start Game**. The turquoise button shows your selection. **Instructions** opens a quick guide. **Sound On** and **Sound Off** show the current setting. Click to switch between them.
+On the title screen, the four gun barrels sweep back and forth beneath the flypast. Each gun follows its left neighbour by a little over half a second. Click **Easy**, **Normal** or **Hard**, then **Start Game**. The turquoise button shows your selection. **Instructions** opens a quick guide. **Sound On** and **Sound Off** show the current setting. Click to switch between them.
 
 | Control | Action |
 | --- | --- |
@@ -53,9 +55,21 @@ The game mixes gunfire, air bursts, hits and ground explosions through the [SMSQ
 
 Keep Q-emuLator in the foreground for sound. Its Windows audio output can go silent when another window has focus. In mode 33 the game queues about 600 ms of title music and can submit a complete 300 ms effect in one frame. Muting or pausing clears queued audio.
 
-For optional title music, place your own recording beside `Play.cmd` as `title.wav`, `title.mp3`, `title.flac` or `title.ogg` and launch the game again. The launcher uses the first file it finds in that order. The recording loops on the title screen while sound is on. Muting or leaving the title stops playback. Returning to the title or switching sound back on starts it from the beginning.
+### Optional title music
 
-The launcher uses FFmpeg on the Windows PATH to create a temporary stream of unsigned 8-bit stereo samples at 20 kHz, padded to whole 800-byte blocks. The executable contains no recording. If the recording or FFmpeg is missing, conversion fails or takes over five seconds, or the temporary file is locked, the launcher starts the game without music. If a read, rewind or audio submission fails during playback, the game drops the music for the rest of that session. Game effects remain enabled when sound is on. Relaunch to retry the recording.
+Place a compact `titleadp` file beside `Play.cmd` for either launcher. For direct use, transfer it as an ordinary binary file to `dos1_titleadp` in mode 32 or `win1_titleadp` in mode 33. The game loops the recording while the title is visible. Leaving the title or pressing M stops playback. Returning to the title or unmuting starts it from the beginning.
+
+The file contains the data blocks of a 10 kHz mono IMA ADPCM WAV, without the RIFF header. Each 1,024-byte block contains a signed little-endian predictor, a step index from 0 to 88, a zero byte and 2,040 codes in low-nibble-first order. The decoder interpolates between samples and feeds 20 kHz stereo to SSSS. A 147-block loop lasts 30.0027 seconds and uses 147 KiB. Neither launcher needs FFmpeg for playback of this format.
+
+To extract blocks from your own **already encoded** WAV of this format, run the following once in the game folder. Check the input format before extracting. The command preserves an existing `titleadp`.
+
+```powershell
+ffmpeg -n -i loop.wav -map 0:a:0 -c:a copy -f data titleadp
+```
+
+If `titleadp` is absent, Windows looks for `title.wav`, `title.mp3`, `title.flac` or `title.ogg` in that order. Direct launches fall back to `titlepcm`.
+
+For the Windows PCM fallback, FFmpeg creates a temporary stream of unsigned 8-bit stereo samples at 20 kHz, padded to whole 800-byte blocks. The executable contains no recording. If staging fails, conversion takes over five seconds or no recording is available, the game starts without music. A damaged block, failed read, rewind or audio submission silences music for that session. Game effects remain enabled when sound is on. Relaunch to retry.
 
 ## Attack waves
 
@@ -169,6 +183,8 @@ The first command builds without starting gameplay. The second builds and plays.
 
 `--test-both` builds once, runs the QPC2 tests, verifies that the release and both emulator copies are byte-identical, and runs the same tests in Q-emuLator. It prints the shared SHA-256 digest. Each emulator has its own test leaderboard and uses synthetic audio samples.
 
+With a local `titleadp` and FFmpeg installed, `python -B build.py --prebuilt --test-adpcm` checks the same executable in both emulators. Each session plays the animated title and captures 31 seconds of buffers accepted by SSSS. The host compares every byte with FFmpeg's reference decode after interpolation, including the restart of a 30-second loop. This checks delivery to the sound driver, not the host speaker output.
+
 The display tests run in QPC2 at 800 × 600, 1024 × 512, 512 × 384 and 512 × 256, and in Q-emuLator at 1024 × 768, 1024 × 512 and 512 × 256. They read five frames per size from video memory and compare every playfield pixel with an independently scaled full redraw. They check the scheduler, mouse coordinate conversion, a delayed click, a held button, a 48-tick gap across counter wrap and the exact reload boundary.
 
 The firing checks cover independent reload bars, blocked shots before one second and a successful shot exactly 50 frames after the previous shot from that gun. Two trials check the same moving bomb heading for gun 02. A burst 46 pixels away saves the gun. At 47 pixels the bomb gets through. Two more trials check the stealth jet's canopy on every frame against the bomb release, heading right at the opening pace and left at full speed.
@@ -236,7 +252,7 @@ For a Q40, Q60 or Q68 running SMSQ/E, use a QL-aware transfer that preserves the
 
 The game accepts modes 32 and 33. It reads the active screen size and line stride without changing the display mode. Unsupported configurations exit before drawing. Scaling also applies to pointer coordinates. The same playfield geometry, scoring and timing apply at every size.
 
-Q-emuLator maps WIN1 to a private boot directory and WIN2 to the game's saves folder. For manual use, set up a writable WIN2 for scores. The optional music file is `dos1_titlepcm` or `win1_titlepcm`.
+Q-emuLator maps WIN1 to a private boot directory and WIN2 to the game's saves folder. For manual use, set up a writable WIN2 for scores. See [optional title music](#optional-title-music) for device names.
 
 ## Packaging a release
 
@@ -280,6 +296,7 @@ The packages exclude emulator installations, ROMs, SMSQ/E, assembler tools, pers
 - `src/weather.inc` controls lighting, animation, cloud drift and the two night searchlights.
 - `src/sound.inc` mixes three voices and queues short blocks of 20 kHz audio.
 - `src/music.inc` streams an optional title recording through the same sound queue.
+- `src/adpcm.inc` decodes IMA blocks and doubles the sample rate during playback.
 - `src/test.inc` supplies scripted inputs and captures frames only when launched with a test channel.
 - `art.py` builds the pixel art, palettes, flight curve and sound samples. QMAC embeds the results in the job, so there are no external game assets to install.
 

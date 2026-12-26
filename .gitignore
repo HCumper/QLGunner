@@ -19,6 +19,7 @@
 /gunnerbad*
 /title.*
 /titlepcm*
+/titleadp*
 
 # Scratch space, caches and generated example jobs
 __pycache__/

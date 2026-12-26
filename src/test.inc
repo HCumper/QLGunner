@@ -634,6 +634,14 @@ menutest
         BSR.S   badstream
         LEA     emptypcm(PC),A0
         BSR.S   badstream
+        MOVE.W  #1,adpmode-state(A5)
+        LEA     shortpcm(PC),A0
+        BSR.S   badstream
+        LEA     badindex(PC),A0
+        BSR.S   badstream
+        LEA     badpad(PC),A0
+        BSR.S   badstream
+        CLR.W   adpmode-state(A5)
         BRA.S   testmenu
 badstream
         BSR     openpcm
@@ -650,6 +658,10 @@ shortpcm DC.W   13
         DC.B    'dos1_shortpcm',0
 emptypcm DC.W   13
         DC.B    'dos1_emptypcm',0
+badindex DC.W   13
+        DC.B    'dos1_badindex',0
+badpad  DC.W    11
+        DC.B    'dos1_badpad',0
 testmenu
         CLR.W   buttons(A5)
         LEA     clicks(PC),A0

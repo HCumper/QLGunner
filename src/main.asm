@@ -94,6 +94,11 @@ totals
 testing
         CMP.L   #$74657374,(A0)
         BEQ.S   testjob
+        CMP.L   #$61647074,(A0)         adpt: timed title audio capture
+        BNE.S   checksize
+        MOVE.W  #1550,adpframes-state(A5)
+        BRA.S   testjob
+checksize
         CMP.L   #$73697A65,(A0)         size: display and scheduler checks
         BNE.S   open
         ST      sizetest-state(A5)
@@ -124,6 +129,8 @@ open    LEA     device(PC),A0
         BRA.S   loop
 begin   TST.B   sizetest-state(A5)
         BNE     probe
+        TST.W   adpframes-state(A5)
+        BNE     adpprobe
         CMP.L   #$03200258,outw-state(A5)
         BNE     badsize
         BSR     newgame
@@ -211,6 +218,7 @@ quit    MOVE.L  D0,-(SP)
         INCLUDE 'dos1_storage_in'
         INCLUDE 'dos1_sound_in'
         INCLUDE 'dos1_music_in'
+        INCLUDE 'dos1_adpcm_in'
         INCLUDE 'dos1_weather_in'
         INCLUDE 'dos1_tiles_in'
         INCLUDE 'dos1_draw_in'
@@ -313,6 +321,12 @@ fxlimit DC.L    600                     Pending stereo pairs before refill
 mulimit DC.L    4000
 fxloops DC.W    1                       DBRA counts are blocks minus one
 muloops DC.W    3
+adpmode DC.W    0                       Nonzero for raw IMA WAV blocks
+adpleft DC.W    0                       Nibbles left in this block
+adplast DC.W    0                       Previous signed 10 kHz sample
+adprow  DC.W    0                       Byte offset into the IMA table
+adpframes DC.W  0                       Timed playback probe only
+adpbuf  DS.B    1024
 art
         INCBIN  'dos1_pixels'
         END
